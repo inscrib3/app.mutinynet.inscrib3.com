@@ -1,10 +1,18 @@
+import { useEffect, useState, type FormEvent } from 'react'
 import { PoolPriceChart, TokenMark, TxLink } from '../components'
+import { parseActivitySearch } from '../form-validation'
 import { displayAmount, ratio, short } from '../format'
+import { ALL_POOL_ACTIVITY, POOL_ACTIVITY_SECTION, type PoolActivityFilter } from '../pool-activity'
 import type { ActivityEvent, Pool, TokenDetails } from '../types'
 
-export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, hasMore, onRefresh, onLoadMore }: {
-  pool: Pool | undefined; onBack: () => void; onTrade: (pool: Pool) => void; tokenDetails: (assetId: string) => TokenDetails; activity: ActivityEvent[]; hasMore: boolean; onRefresh: () => void; onLoadMore: () => void
+export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, activityFilter, onActivityFilterChange, hasMore, onRefresh, onLoadMore }: {
+  pool: Pool | undefined; onBack: () => void; onTrade: (pool: Pool) => void; tokenDetails: (assetId: string) => TokenDetails; activity: ActivityEvent[]
+  activityFilter: PoolActivityFilter; onActivityFilterChange: (filter: PoolActivityFilter) => void; hasMore: boolean; onRefresh: () => void; onLoadMore: () => void
 }) {
+  const poolLoaded = Boolean(pool)
+  useEffect(() => {
+    if (poolLoaded && window.location.hash === `#${POOL_ACTIVITY_SECTION}`) document.getElementById(POOL_ACTIVITY_SECTION)?.scrollIntoView({ behavior: 'smooth' })
+  }, [poolLoaded])
   if (!pool) return <section className="view-page"><div className="empty-state">Pool not found.</div></section>
   const base = tokenDetails(pool.baseAssetId)
   const quoteToken = tokenDetails(pool.quoteAssetId)
@@ -38,10 +46,11 @@ export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, 
       </article>)}
     </div>
 
-    <div className="activity-section-heading"><div><span className="eyebrow"><i /> LIVE FEED</span><h2>Pool activity</h2><p>Swap, liquidity additions and removals for this pool.</p></div><button className="secondary" onClick={onRefresh}>Refresh</button></div>
+    <div className="activity-section-heading" id={POOL_ACTIVITY_SECTION}><div><span className="eyebrow"><i /> LIVE FEED</span><h2>Pool activity</h2><p>Swap, liquidity additions and removals for this pool.</p></div><button className="secondary" onClick={onRefresh}>Refresh</button></div>
+    <PoolActivityFilterBar key={pool.id} filter={activityFilter} onChange={onActivityFilterChange} />
     <div className="activity-panel">
       <div className="activity-head"><span>Type</span><span>Amount</span><span>Status</span><span>Transaction</span></div>
-      {activity.length === 0 ? <div className="empty-state">No activity for this pool yet.</div> : activity.map((item) => {
+      {activity.length === 0 ? <div className="empty-state">{activityFilter.kind === 'all' ? 'No activity for this pool yet.' : 'No matching transactions in this pool.'}</div> : activity.map((item) => {
         const isSwap = item.activityType === 'swap'
         const sold = isSwap && item.sellAssetId ? tokenDetails(item.sellAssetId) : undefined
         const amountText = isSwap ? `${displayAmount(item.sellAmount ?? '0', sold?.decimals ?? 0)} ${sold?.ticker ?? 'ASSET'}` : item.activityType === 'deposit' ? `${displayAmount(item.baseAmount, base.decimals)} ${base.ticker} + ${displayAmount(item.quoteAmount, quoteToken.decimals)} ${quoteToken.ticker}` : `${displayAmount(item.lpAmount, base.decimals)} LP`
@@ -50,4 +59,28 @@ export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, 
     </div>
     {hasMore && <button className="secondary load-more" onClick={onLoadMore}>Load more activity</button>}
   </section>
+}
+
+function PoolActivityFilterBar({ filter, onChange }: { filter: PoolActivityFilter; onChange: (filter: PoolActivityFilter) => void }) {
+  const [text, setText] = useState('')
+  const [searchError, setSearchError] = useState('')
+  const showScope = (kind: 'all' | 'mine') => { setText(''); setSearchError(''); onChange(kind === 'all' ? ALL_POOL_ACTIVITY : { kind }) }
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault()
+    if (!text.trim()) return showScope('all')
+    const parsed = parseActivitySearch(text)
+    if ('error' in parsed) return setSearchError(parsed.error)
+    setSearchError('')
+    onChange({ kind: 'search', search: parsed })
+  }
+  return <div className="pool-search-row activity-filter-row">
+    <div className="create-tabs activity-scope-tabs">
+      <button type="button" className={filter.kind === 'all' ? 'active' : ''} onClick={() => showScope('all')}>All transactions</button>
+      <button type="button" className={filter.kind === 'mine' ? 'active' : ''} onClick={() => showScope('mine')}>My transactions</button>
+    </div>
+    <form className="activity-search" onSubmit={submitSearch}>
+      <label className="search-field"><span aria-hidden="true">⌕</span><input type="search" value={text} onChange={(event) => { setText(event.target.value); setSearchError('') }} placeholder="Search by address or transaction ID, then press Enter" aria-label="Search pool transactions" />{text && <button type="button" onClick={() => showScope('all')} aria-label="Clear transaction search">×</button>}</label>
+      {searchError && <span className="field-error" role="alert">{searchError}</span>}
+    </form>
+  </div>
 }

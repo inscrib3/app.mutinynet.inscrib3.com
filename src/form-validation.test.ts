@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { firstFormError, MAX_WALLET_AMOUNT, numericText, parseDisplayAmount, rawAmount, validateAssetForm, validatePoolForm } from './form-validation.ts'
+import { firstFormError, MAX_WALLET_AMOUNT, numericText, parseActivitySearch, parseDisplayAmount, rawAmount, validateAssetForm, validatePoolForm } from './form-validation.ts'
 
 test('parseDisplayAmount converts display units to exact raw integers', () => {
   assert.deepEqual(parseDisplayAmount('1.5', 8), { raw: 150_000_000n })
@@ -109,4 +109,14 @@ test('numericText keeps digits and one decimal point', () => {
   assert.equal(numericText('1.2.3', true), '1.23')
   assert.equal(numericText('1e5', true), '15')
   assert.equal(numericText('.5', true), '.5')
+})
+
+test('parseActivitySearch tells addresses from txid prefixes', () => {
+  const address = 'tark1qqcpq7yq3e8hhsx6ml3fud93m7827qggaurtzu3zwsr4a0qs0gf85f0sl3uqwmg4gj2q4egvp0aeulyzj8hudzqkzjeeqkcdt2yytttq7j2etn'
+  assert.deepEqual(parseActivitySearch(`  ${address.toUpperCase()} `), { payAddress: address })
+  assert.deepEqual(parseActivitySearch('7DEC6A56'), { txid: '7dec6a56' })
+  assert.deepEqual(parseActivitySearch('7dec6a56c0f3ab37dfd0efe453150314a627cf15c338965b59a08e21bd41c876'), { txid: '7dec6a56c0f3ab37dfd0efe453150314a627cf15c338965b59a08e21bd41c876' })
+  assert.ok('error' in parseActivitySearch('7dec6'))
+  assert.ok('error' in parseActivitySearch('7dec6a…41c876'))
+  assert.ok('error' in parseActivitySearch(''))
 })

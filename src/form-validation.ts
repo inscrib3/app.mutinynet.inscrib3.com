@@ -123,3 +123,17 @@ function parseBps(value: string): number | null {
   const bps = Number(value)
   return bps >= 1 && bps <= MAX_FEE_BPS ? bps : null
 }
+
+export type ActivitySearch = { payAddress: string } | { txid: string }
+
+const MIN_TXID_SEARCH_LENGTH = 6
+const TXID_SEARCH_PATTERN = /^[0-9a-f]+$/
+const ARK_ADDRESS_PATTERN = /^t?ark1[02-9ac-hj-np-z]+$/
+
+// A pasted address filters by wallet; hex filters by the start of a funding or settlement txid.
+export function parseActivitySearch(text: string): ActivitySearch | { error: string } {
+  const value = text.trim().toLowerCase()
+  if (ARK_ADDRESS_PATTERN.test(value)) return { payAddress: value }
+  if (TXID_SEARCH_PATTERN.test(value) && value.length >= MIN_TXID_SEARCH_LENGTH && value.length <= 64) return { txid: value }
+  return { error: `Enter an Arkade address or at least the first ${MIN_TXID_SEARCH_LENGTH} characters of a transaction ID` }
+}

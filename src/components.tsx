@@ -24,13 +24,17 @@ export function FieldError({ message, value }: { message?: string; value: string
   return <span className="field-error" role="alert">{message}</span>
 }
 
-export function RequestNotice({ noun, request, busy, onDismiss, onRetryRegistration }: {
-  noun: string; request: RequestProgress; busy: boolean; onDismiss: () => void; onRetryRegistration: () => void
+export function RequestNotice({ noun, request, busy, onDismiss, onRetryRegistration, onViewActivity }: {
+  noun: string; request: RequestProgress; busy: boolean; onDismiss: () => void; onRetryRegistration: () => void; onViewActivity?: () => void
 }) {
-  const { title, detail } = describeRequest(noun, request)
+  const { title, detail, transaction } = describeRequest(noun, request)
   const paymentUnregistered = request.status === 'pending-funding' && Boolean(request.fundingTxid)
+  const finished = request.status === 'settled' || request.status === 'refunded'
   return <div className={`notice status ${request.status}`}>
-    <b>{title}</b><span>{detail}</span>
+    <b>{title}</b>
+    {transaction && <span className="notice-tx">{transaction.label} <TxLink txid={transaction.txid} edge={7} /></span>}
+    {detail && <span>{detail}</span>}
+    {finished && onViewActivity && <button type="button" className="pool-detail-link notice-activity-link" onClick={onViewActivity}>View all pool transactions →</button>}
     {request.status === 'failed' && <button type="button" className="notice-dismiss" onClick={onDismiss}>Dismiss</button>}
     {paymentUnregistered && <button type="button" className="notice-dismiss" onClick={onRetryRegistration} disabled={busy}>Retry registration</button>}
     {request.status !== 'failed' && !paymentUnregistered && <i />}

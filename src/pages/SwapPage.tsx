@@ -67,10 +67,12 @@ export function SwapPage(props: {
   onRetryLiquidity: () => void
   onCopyLink: () => void
   onViewPool: (pool: Pool) => void
+  onViewPoolActivity: (pool: Pool) => void
   onSwitchPool: (pool: Pool) => void
   onViewLaunch: (id: string) => void
 }) {
-  const { mode, pool, baseTicker, quoteTicker, baseDecimals, quoteDecimals, buyDecimals, lpDecimals, baseAsset, lpAsset, btcBalance, sellTicker, buyTicker, sellAssetId, buyAssetId, tokenDetails, amount, receiveAmount, quoteMode, maxSpend, quote, balance, slippage, showSettings, swapLocked, liquidityLocked, busy, connecting, walletReady, walletActionLabel, swapBlocker, liquidityBlocker, error, request, liquidityRequest, liquidityAmount, liquidityPreview, controlledPoolAssets, linkCopied, onFirePool, onFireBase, onFireQuote, onFireLaunch, deployment, onSwapModeChange, onToggleSettings, onSlippageChange, onMax, onAmountChange, onReceiveChange, onOpenPairModal, onReverse, onSwap, onSubmitLiquidity, onLiquidityChange, onDismissRequest, onDismissLiquidity, onRetrySwap, onRetryLiquidity, onCopyLink, onViewPool, onSwitchPool, onViewLaunch } = props
+  const { mode, pool, baseTicker, quoteTicker, baseDecimals, quoteDecimals, buyDecimals, lpDecimals, baseAsset, lpAsset, btcBalance, sellTicker, buyTicker, sellAssetId, buyAssetId, tokenDetails, amount, receiveAmount, quoteMode, maxSpend, quote, balance, slippage, showSettings, swapLocked, liquidityLocked, busy, connecting, walletReady, walletActionLabel, swapBlocker, liquidityBlocker, error, request, liquidityRequest, liquidityAmount, liquidityPreview, controlledPoolAssets, linkCopied, onFirePool, onFireBase, onFireQuote, onFireLaunch, deployment, onSwapModeChange, onToggleSettings, onSlippageChange, onMax, onAmountChange, onReceiveChange, onOpenPairModal, onReverse, onSwap, onSubmitLiquidity, onLiquidityChange, onDismissRequest, onDismissLiquidity, onRetrySwap, onRetryLiquidity, onCopyLink, onViewPool, onViewPoolActivity, onSwitchPool, onViewLaunch } = props
+  const viewPoolActivity = pool ? () => onViewPoolActivity(pool) : undefined
 
   return <>
     <section className="intro">
@@ -149,8 +151,8 @@ export function SwapPage(props: {
           <button className="primary" onClick={() => void onSubmitLiquidity()} disabled={busy || connecting || (walletReady && liquidityBlocker !== null)}>{busy && <Spinner />}{walletActionLabel ?? liquidityBlocker ?? (mode === 'deposit' ? 'Fund liquidity deposit' : 'Fund LP withdrawal')}</button>
         </>}
         {error && <div className="notice error"><b>Transaction unavailable</b><span>{error}</span></div>}
-        {mode === 'swap' && request && <RequestNotice noun="Swap" request={request} busy={busy} onDismiss={onDismissRequest} onRetryRegistration={onRetrySwap} />}
-        {mode !== 'swap' && liquidityRequest && <RequestNotice noun="Liquidity request" request={liquidityRequest} busy={busy} onDismiss={onDismissLiquidity} onRetryRegistration={onRetryLiquidity} />}
+        {mode === 'swap' && request && <RequestNotice noun="Swap" request={request} busy={busy} onDismiss={onDismissRequest} onRetryRegistration={onRetrySwap} onViewActivity={viewPoolActivity} />}
+        {mode !== 'swap' && liquidityRequest && <RequestNotice noun="Liquidity request" request={liquidityRequest} busy={busy} onDismiss={onDismissLiquidity} onRetryRegistration={onRetryLiquidity} onViewActivity={viewPoolActivity} />}
         {controlledPoolAssets.length > 0 && <div className="notice asset-risk"><b>Controlled asset supply</b><span>{controlledPoolAssets.map((info) => `${info.assetId === pool?.baseAssetId ? baseTicker : quoteTicker}: ${short(info.controlAssetId ?? '', 8)}`).join(' · ')}. Holders of these control assets may authorize additional issuance, which can affect pool value.</span></div>}
         <p className="security"><span>◇</span> Your wallet funds a covenant-bound request. The coordinator cannot redirect your payout.</p>
       </div>

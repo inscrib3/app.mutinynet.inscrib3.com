@@ -15,6 +15,7 @@ import { CreatePage } from './pages/CreatePage'
 import { FaucetPage } from './pages/FaucetPage'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { PoolDetailPage } from './pages/PoolDetailPage'
+import { ALL_POOL_ACTIVITY, POOL_ACTIVITY_SECTION, type PoolActivityFilter } from './pool-activity'
 import { PoolsPage } from './pages/PoolsPage'
 import { SwapPage } from './pages/SwapPage'
 import type { ActivityEvent, RefundKind, RefundProof, AssetInfo, AssetRisk, BalanceInfo, CatalogAsset, CursorPage, DeploymentInfo, IssueAssetInput, IssueAssetResult, LeaderboardEntry, LeaderboardPage as LeaderboardResult, LiquidityRequest, NetworkInfo, Page, PageResult, PointsSummary, Pool, PoolAssetIssuance, PoolCreation, PoolEligibility, Quote, SwapRequest, WalletActivityEvent } from './types'
@@ -230,6 +231,10 @@ function App() {
   const [liquidityRequest, setLiquidityRequest] = useState<LiquidityRequest | null>(null)
   const [activity, setActivity] = useState<WalletActivityEvent[]>([])
   const [activityCursor, setActivityCursor] = useState<string | undefined>()
+  // Keyed by pool so another pool's page opens unfiltered.
+  const [poolActivityFilterState, setPoolActivityFilterState] = useState<{ poolId: string; filter: PoolActivityFilter }>({ poolId, filter: ALL_POOL_ACTIVITY })
+  const poolActivityFilter = poolActivityFilterState.poolId === poolId ? poolActivityFilterState.filter : ALL_POOL_ACTIVITY
+  const latestPoolActivityPath = useRef<string | undefined>(undefined)
   const [createMode, setCreateMode] = useState<'asset' | 'pool'>(initialRoute.page === 'create' && initialParams.get('mode') === 'pool' ? 'pool' : 'asset')
   const [assetForm, setAssetForm] = useState(EMPTY_ASSET_FORM)
   const [issuedAsset, setIssuedAsset] = useState<IssueAssetResult | null>(null)
@@ -567,11 +572,38 @@ function App() {
     return page.items
   }, [setPools])
 
+  // "Mine" waits for the wallet address; until then there is nothing to fetch.
+  const poolActivityPath = useCallback((cursor?: string): string | undefined => {
+    if (!poolId) return undefined
+    const params = new URLSearchParams({ limit: '25' })
+    if (poolActivityFilter.kind === 'mine') {
+      if (!address) return undefined
+      params.set('payAddress', address)
+    }
+    if (poolActivityFilter.kind === 'search') {
+      const { search } = poolActivityFilter
+      if ('payAddress' in search) params.set('payAddress', search.payAddress)
+      else params.set('txid', search.txid)
+    }
+    if (cursor) params.set('cursor', cursor)
+    return `/v1/pools/${encodeURIComponent(poolId)}/activity?${params}`
+  }, [poolId, poolActivityFilter, address])
+
+  // A response for a filter the user has since left is dropped.
   const refreshPoolActivity = useCallback(async () => {
-    if (!poolId) return
-    const result = await api<CursorPage<ActivityEvent>>(`/v1/pools/${encodeURIComponent(poolId)}/activity?limit=25`)
+    const path = poolActivityPath()
+    latestPoolActivityPath.current = path
+    if (!path) return
+    const result = await api<CursorPage<ActivityEvent>>(path)
+    if (latestPoolActivityPath.current !== path) return
     setActivity(result.items); setActivityCursor(result.nextCursor)
-  }, [poolId, setActivity, setActivityCursor])
+  }, [poolActivityPath, setActivity, setActivityCursor])
+
+  function changePoolActivityFilter(filter: PoolActivityFilter) {
+    setPoolActivityFilterState({ poolId, filter })
+    setActivity([]); setActivityCursor(undefined)
+    if (filter.kind === 'mine' && !address) void connect()
+  }
 
   const refreshWalletActivity = useCallback(async () => {
     if (!address) return
@@ -603,14 +635,14 @@ function App() {
     if (!activityCursor) return
     const path = page === 'activity'
       ? address ? `/v1/activity?payAddress=${encodeURIComponent(address)}&limit=25&cursor=${encodeURIComponent(activityCursor)}` : undefined
-      : poolId ? `/v1/pools/${encodeURIComponent(poolId)}/activity?limit=25&cursor=${encodeURIComponent(activityCursor)}` : undefined
+      : poolActivityPath(activityCursor)
     if (!path) return
     const result = await api<CursorPage<WalletActivityEvent>>(path)
     setActivity((current) => [...current, ...result.items]); setActivityCursor(result.nextCursor)
   }
 
-  const openPoolDetail = useCallback((target: Pool) => {
-    window.history.pushState(null, '', pathForPage('pool', target.id))
+  const openPoolDetail = useCallback((target: Pool, section?: typeof POOL_ACTIVITY_SECTION) => {
+    window.history.pushState(null, '', `${pathForPage('pool', target.id)}${section ? `#${section}` : ''}`)
     setPoolId(target.id); setPage('pool'); setError('')
   }, [setPoolId, setPage, setError])
 
@@ -830,13 +862,17 @@ function App() {
 
   useEffect(() => {
     if (page !== 'pool' || !poolId) return
-    void Promise.all([
-      api<CursorPage<ActivityEvent>>(`/v1/pools/${encodeURIComponent(poolId)}/activity?limit=25`).then((result) => { setActivity(result.items); setActivityCursor(result.nextCursor) }),
-      api<Pool>(`/v1/pools/${encodeURIComponent(poolId)}`).then((next) => setPools((current) => [...new Map([...current, next].map((item) => [item.id, item])).values()])),
-    ]).catch((cause: unknown) => setError(errorMessage(cause)))
+    api<Pool>(`/v1/pools/${encodeURIComponent(poolId)}`)
+      .then((next) => setPools((current) => [...new Map([...current, next].map((item) => [item.id, item])).values()]))
+      .catch((cause: unknown) => setError(errorMessage(cause)))
+  }, [page, poolId, setPools])
+
+  useEffect(() => {
+    if (page !== 'pool') return
+    void refreshPoolActivity().catch((cause: unknown) => setError(errorMessage(cause)))
     const timer = window.setInterval(() => void refreshPoolActivity().catch(() => undefined), 15_000)
     return () => window.clearInterval(timer)
-  }, [page, poolId, refreshPoolActivity])
+  }, [page, refreshPoolActivity])
 
   useEffect(() => {
     if (page !== 'activity' || !address) return
@@ -1239,14 +1275,14 @@ function App() {
       </div>}
 
       <main>
-        {page === 'swap' ? <SwapPage mode={mode} pool={pool} baseTicker={baseTicker} quoteTicker={quoteTicker} baseDecimals={baseDecimals} quoteDecimals={quoteDecimals} buyDecimals={buyDecimals} lpDecimals={lpDecimals} baseAsset={baseAsset} lpAsset={lpAsset} btcBalance={btcBalance} sellTicker={sellTicker} buyTicker={buyTicker} sellAssetId={sellAssetId} buyAssetId={buyAssetId} tokenDetails={tokenDetails} amount={amount} receiveAmount={receiveAmount} quoteMode={quoteMode} maxSpend={quoteMode === 'output' && swapSellAmount ? `${displayAmount(swapSellAmount, sellDecimals, 8)} ${sellTicker}` : null} quote={quote} balance={balance} slippage={slippage} showSettings={showSettings} swapLocked={swapLocked} liquidityLocked={liquidityLocked} busy={busy} connecting={connecting} walletReady={walletReady} walletActionLabel={walletActionLabel} swapBlocker={swapBlocker} liquidityBlocker={liquidityBlocker} error={error} request={request} liquidityRequest={liquidityRequest} liquidityAmount={liquidityAmount} liquidityPreview={liquidityPreview} controlledPoolAssets={controlledPoolAssets} linkCopied={linkCopied} onFirePool={onFirePool} onFireBase={onFireBase} onFireQuote={onFireQuote} onFireLaunch={onFireLaunch} deployment={deployment} onSwapModeChange={updateSwapMode} onToggleSettings={() => setShowSettings(!showSettings)} onSlippageChange={setSlippage} onMax={setMaxAmount} onAmountChange={(value) => { setQuoteMode('input'); setAmount(value); setReceiveAmount(''); setQuote(null); setRequest(null); setError('') }} onReceiveChange={(value) => { setQuoteMode('output'); setReceiveAmount(value); setAmount(''); setQuote(null); setRequest(null); setError('') }} onOpenPairModal={openPairModal} onReverse={reverse} onSwap={() => void swap()} onSubmitLiquidity={() => void submitLiquidity()} onLiquidityChange={(value) => { setLiquidityAmount(value); setLiquidityRequest(null); setError('') }} onDismissRequest={() => setRequest(null)} onDismissLiquidity={() => setLiquidityRequest(null)} onRetrySwap={() => { if (request) void retryRegistration(`/v1/swaps/${request.id}`, request, setRequest) }} onRetryLiquidity={() => { if (liquidityRequest) void retryRegistration(`/v1/liquidity/${liquidityRequest.id}`, liquidityRequest, setLiquidityRequest) }} onCopyLink={() => void copySwapLink()} onViewPool={openPoolDetail} onSwitchPool={(target) => switchToPool(target)} onViewLaunch={(id) => navigate('launch', id)} /> : page === 'launches' ? <LaunchesPage onOpen={(id) => navigate('launch', id)} onCreate={() => navigate('launch-create')} />
+        {page === 'swap' ? <SwapPage mode={mode} pool={pool} baseTicker={baseTicker} quoteTicker={quoteTicker} baseDecimals={baseDecimals} quoteDecimals={quoteDecimals} buyDecimals={buyDecimals} lpDecimals={lpDecimals} baseAsset={baseAsset} lpAsset={lpAsset} btcBalance={btcBalance} sellTicker={sellTicker} buyTicker={buyTicker} sellAssetId={sellAssetId} buyAssetId={buyAssetId} tokenDetails={tokenDetails} amount={amount} receiveAmount={receiveAmount} quoteMode={quoteMode} maxSpend={quoteMode === 'output' && swapSellAmount ? `${displayAmount(swapSellAmount, sellDecimals, 8)} ${sellTicker}` : null} quote={quote} balance={balance} slippage={slippage} showSettings={showSettings} swapLocked={swapLocked} liquidityLocked={liquidityLocked} busy={busy} connecting={connecting} walletReady={walletReady} walletActionLabel={walletActionLabel} swapBlocker={swapBlocker} liquidityBlocker={liquidityBlocker} error={error} request={request} liquidityRequest={liquidityRequest} liquidityAmount={liquidityAmount} liquidityPreview={liquidityPreview} controlledPoolAssets={controlledPoolAssets} linkCopied={linkCopied} onFirePool={onFirePool} onFireBase={onFireBase} onFireQuote={onFireQuote} onFireLaunch={onFireLaunch} deployment={deployment} onSwapModeChange={updateSwapMode} onToggleSettings={() => setShowSettings(!showSettings)} onSlippageChange={setSlippage} onMax={setMaxAmount} onAmountChange={(value) => { setQuoteMode('input'); setAmount(value); setReceiveAmount(''); setQuote(null); setRequest(null); setError('') }} onReceiveChange={(value) => { setQuoteMode('output'); setReceiveAmount(value); setAmount(''); setQuote(null); setRequest(null); setError('') }} onOpenPairModal={openPairModal} onReverse={reverse} onSwap={() => void swap()} onSubmitLiquidity={() => void submitLiquidity()} onLiquidityChange={(value) => { setLiquidityAmount(value); setLiquidityRequest(null); setError('') }} onDismissRequest={() => setRequest(null)} onDismissLiquidity={() => setLiquidityRequest(null)} onRetrySwap={() => { if (request) void retryRegistration(`/v1/swaps/${request.id}`, request, setRequest) }} onRetryLiquidity={() => { if (liquidityRequest) void retryRegistration(`/v1/liquidity/${liquidityRequest.id}`, liquidityRequest, setLiquidityRequest) }} onCopyLink={() => void copySwapLink()} onViewPool={openPoolDetail} onViewPoolActivity={(target) => openPoolDetail(target, POOL_ACTIVITY_SECTION)} onSwitchPool={(target) => switchToPool(target)} onViewLaunch={(id) => navigate('launch', id)} /> : page === 'launches' ? <LaunchesPage onOpen={(id) => navigate('launch', id)} onCreate={() => navigate('launch-create')} />
         : page === 'launch' ? <LaunchDetailPage key={launchId} id={launchId} onBack={() => navigate('launches')} tradingEnabled={Boolean(deployment?.launches?.tradingEnabled)}
           walletAddress={address} walletBalance={walletBalance} walletBalancesAvailable={balancesLoaded} popupWallet={popupWallet} refreshWallet={refreshAssets} connectWallet={() => void requireWallet()}
           fundContract={fundLaunchContract} signRefund={signRefund} identityKey={identityKey} referralCode={referralCode} />
         : page === 'launch-create' ? <CreateLaunchPage onBack={() => navigate('launches')} tradingEnabled={Boolean(deployment?.launches?.tradingEnabled)}
           walletAddress={address} popupWallet={popupWallet} connectWallet={() => void requireWallet()} issueAsset={issueLaunchAsset} fundContract={fundLaunchContract}
           onOpened={(id) => navigate('launch', id)} identityKey={identityKey} referralCode={referralCode} />
-        : page === 'pools' ? <PoolsPage query={poolSearch} updateQuery={updatePoolSearch} pools={filteredPools} total={poolResultTotal} assets={assets} onView={openPoolDetail} onTrade={(item) => switchToPool(item, 'push')} hasMore={Boolean(poolCursor)} onRefresh={() => runWithToast(refreshPools)} onLoadMore={() => runWithToast(loadMorePools)} /> : page === 'pool' ? <PoolDetailPage pool={pool} onBack={() => navigate('pools')} onTrade={(target) => switchToPool(target, 'push')} tokenDetails={tokenDetails} activity={activity as ActivityEvent[]} hasMore={Boolean(activityCursor)} onRefresh={() => runWithToast(refreshPoolActivity)} onLoadMore={() => runWithToast(loadMoreActivity)} />
+        : page === 'pools' ? <PoolsPage query={poolSearch} updateQuery={updatePoolSearch} pools={filteredPools} total={poolResultTotal} assets={assets} onView={openPoolDetail} onTrade={(item) => switchToPool(item, 'push')} hasMore={Boolean(poolCursor)} onRefresh={() => runWithToast(refreshPools)} onLoadMore={() => runWithToast(loadMorePools)} /> : page === 'pool' ? <PoolDetailPage pool={pool} onBack={() => navigate('pools')} onTrade={(target) => switchToPool(target, 'push')} tokenDetails={tokenDetails} activity={activity as ActivityEvent[]} activityFilter={poolActivityFilter} onActivityFilterChange={changePoolActivityFilter} hasMore={Boolean(activityCursor)} onRefresh={() => runWithToast(refreshPoolActivity)} onLoadMore={() => runWithToast(loadMoreActivity)} />
         : page === 'faucet' ? <FaucetPage address={address} walletOnWrongNetwork={walletOnWrongNetwork} connecting={connecting} connect={() => void connect()} copyFaucetAddress={copyFaucetAddress} faucetCopied={faucetCopied} /> : page === 'leaderboard' ? <LeaderboardPage entries={globalLeaderboard} total={globalLeaderboardTotal} loading={globalLeaderboardLoading} error={globalLeaderboardError} hasMore={globalLeaderboardOffset !== undefined} query={leaderboardQuery} updateQuery={updateLeaderboardQuery} loadMore={() => void loadMoreLeaderboard()} identityKey={points?.identityKey} /> : page === 'create' ? <CreatePage createMode={createMode} onSelectMode={updateCreateMode} busy={busy} connecting={connecting} walletReady={walletReady} walletActionLabel={walletActionLabel} error={error} assetForm={assetForm} onAssetFormChange={setAssetForm} assetValidation={assetValidation} assetFormBlocker={assetFormBlocker} createAsset={() => void createAsset()} creationStep={creationStep} issuedAsset={issuedAsset} poolForm={poolForm} onPoolFormChange={setPoolForm} updatePoolPair={updatePoolPair} assets={assets} poolValidation={poolValidation} creationBaseDetails={creationBaseDetails} creationQuoteDetails={creationQuoteDetails} creationBaseAmount={creationBaseAmount} creationQuoteAmount={creationQuoteAmount} baseBalance={poolReserveBalance(poolForm.baseAssetId)} quoteBalance={poolReserveBalance(poolForm.quoteAssetId)} balancesReady={Boolean(address) && !walletOnWrongNetwork && !readingBalances} onMaxReserve={setMaxPoolReserve} initialLiquiditySummary={initialLiquiditySummary} deployment={deployment} bootstrapSummary={bootstrapSummary} currentPoolEligibility={currentPoolEligibility} controlledCreationAssets={controlledCreationAssets} poolFormBlocker={poolFormBlocker} poolAssetIssuance={poolAssetIssuance} poolCreation={poolCreation} poolOpeningPending={poolOpeningPending} createPool={() => void createPool()} retryPoolOpening={() => void retryPoolOpening()} refundPoolCreation={() => void refundPoolCreation()} />
         : <ActivityPage address={address} connecting={connecting} connect={() => void connect()} onRefresh={() => runWithToast(() => Promise.all([refreshWalletActivity(), refreshPoints()]))} points={points} leaderboard={leaderboard} onViewLeaderboard={() => navigate('leaderboard')} activity={activity} hasMore={Boolean(activityCursor)} onLoadMore={() => runWithToast(loadMoreActivity)} tokenDetails={tokenDetails} pools={pools} />}
       </main>
