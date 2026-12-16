@@ -15,6 +15,7 @@ import { CreatePage } from './pages/CreatePage'
 import { FaucetPage } from './pages/FaucetPage'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { PoolDetailPage } from './pages/PoolDetailPage'
+import { activePoolForPair, isSamePair } from './pool-pairs'
 import { ALL_POOL_ACTIVITY, POOL_ACTIVITY_SECTION, type PoolActivityFilter } from './pool-activity'
 import { PoolsPage } from './pages/PoolsPage'
 import { SwapPage } from './pages/SwapPage'
@@ -326,8 +327,7 @@ function App() {
     const baseTicker = baseAssetId ? tokenDetails(baseAssetId).ticker : ''
     const quoteTicker = quoteAssetId ? tokenDetails(quoteAssetId).ticker : ''
     const name = baseTicker && quoteTicker ? `${baseTicker} / ${quoteTicker}` : ''
-    const legacyPair = pools.some((item) => item.lifecycle !== 'active' && [item.baseAssetId, item.quoteAssetId].includes(baseAssetId)
-      && [item.baseAssetId, item.quoteAssetId].includes(quoteAssetId))
+    const legacyPair = pools.some((item) => item.lifecycle !== 'active' && isSamePair(item, baseAssetId, quoteAssetId))
     const id = baseTicker && quoteTicker ? `${poolSlug(baseTicker, quoteTicker)}${legacyPair ? '-v2' : ''}` : ''
     setPoolForm((current) => ({ ...current, baseAssetId, quoteAssetId, id, name }))
   }
@@ -336,8 +336,7 @@ function App() {
   const creationQuoteDetails = poolForm.quoteAssetId ? tokenDetails(poolForm.quoteAssetId) : undefined
   const creationBaseAmount = creationBaseDetails ? rawAmount(poolForm.baseAmount, creationBaseDetails.decimals) : null
   const creationQuoteAmount = creationQuoteDetails ? rawAmount(poolForm.quoteAmount, creationQuoteDetails.decimals) : null
-  const existingPair = poolForm.quoteAssetId ? pools.find((item) => item.lifecycle === 'active' && [item.baseAssetId, item.quoteAssetId].includes(poolForm.baseAssetId)
-    && [item.baseAssetId, item.quoteAssetId].includes(poolForm.quoteAssetId)) : undefined
+  const existingPair = poolForm.quoteAssetId ? activePoolForPair(pools, poolForm.baseAssetId, poolForm.quoteAssetId) : undefined
   const poolValidation = validatePoolForm(poolForm, {
     base: creationBaseDetails && { ticker: creationBaseDetails.ticker, decimals: creationBaseDetails.decimals, balance: walletBalance(poolForm.baseAssetId) },
     quote: creationQuoteDetails && { ticker: creationQuoteDetails.ticker, decimals: creationQuoteDetails.decimals, balance: walletBalance(poolForm.quoteAssetId) },
@@ -997,8 +996,7 @@ function App() {
       if (!eligibility.eligible) throw new Error(eligibility.reason ?? 'This asset pair cannot be used in a generic pool.')
       setCreationStep('Checking pair availability')
       const candidates = await api<PageResult<Pool>>(`/v1/pools?assetId=${encodeURIComponent(poolForm.baseAssetId)}&limit=100`)
-      const duplicate = candidates.items.find((candidate) => candidate.lifecycle === 'active' && [candidate.baseAssetId, candidate.quoteAssetId].includes(poolForm.baseAssetId)
-        && [candidate.baseAssetId, candidate.quoteAssetId].includes(poolForm.quoteAssetId))
+      const duplicate = activePoolForPair(candidates.items, poolForm.baseAssetId, poolForm.quoteAssetId)
       if (duplicate) throw new Error(`A pool already exists for this pair (${duplicate.name}).`)
       const tickers = poolAssetTickers(poolForm.name)
       const issuanceKey = JSON.stringify([WALLET_NETWORK, address, poolForm.id, tickers.stem, baseAmount.toString(), baseDecimals])
@@ -1283,7 +1281,7 @@ function App() {
         : page === 'launch-create' ? <CreateLaunchPage onBack={() => navigate('launches')} tradingEnabled={Boolean(deployment?.launches?.tradingEnabled)}
           walletAddress={address} popupWallet={popupWallet} connectWallet={() => void requireWallet()} issueAsset={issueLaunchAsset} fundContract={fundLaunchContract}
           onOpened={(id) => navigate('launch', id)} identityKey={identityKey} />
-        : page === 'pools' ? <PoolsPage query={poolSearch} updateQuery={updatePoolSearch} pools={filteredPools} total={poolResultTotal} assets={assets} onView={openPoolDetail} onTrade={(item) => switchToPool(item, 'push')} hasMore={Boolean(poolCursor)} onRefresh={() => runWithToast(refreshPools)} onLoadMore={() => runWithToast(loadMorePools)} /> : page === 'pool' ? <PoolDetailPage pool={pool} onBack={() => navigate('pools')} onTrade={(target) => switchToPool(target, 'push')} tokenDetails={tokenDetails} activity={activity as ActivityEvent[]} activityFilter={poolActivityFilter} onActivityFilterChange={changePoolActivityFilter} hasMore={Boolean(activityCursor)} onRefresh={() => runWithToast(refreshPoolActivity)} onLoadMore={() => runWithToast(loadMoreActivity)} />
+        : page === 'pools' ? <PoolsPage query={poolSearch} updateQuery={updatePoolSearch} pools={filteredPools} total={poolResultTotal} assets={assets} onView={openPoolDetail} onTrade={(item) => switchToPool(item, 'push')} hasMore={Boolean(poolCursor)} onRefresh={() => runWithToast(refreshPools)} onLoadMore={() => runWithToast(loadMorePools)} /> : page === 'pool' ? <PoolDetailPage pool={pool} replacementPool={pool?.lifecycle === 'withdraw-only' ? activePoolForPair(pools, pool.baseAssetId, pool.quoteAssetId) : undefined} onOpenPool={openPoolDetail} onBack={() => navigate('pools')} onTrade={(target) => switchToPool(target, 'push')} tokenDetails={tokenDetails} activity={activity as ActivityEvent[]} activityFilter={poolActivityFilter} onActivityFilterChange={changePoolActivityFilter} hasMore={Boolean(activityCursor)} onRefresh={() => runWithToast(refreshPoolActivity)} onLoadMore={() => runWithToast(loadMoreActivity)} />
         : page === 'faucet' ? <FaucetPage address={address} walletOnWrongNetwork={walletOnWrongNetwork} connecting={connecting} connect={() => void connect()} copyFaucetAddress={copyFaucetAddress} faucetCopied={faucetCopied} /> : page === 'leaderboard' ? <LeaderboardPage entries={globalLeaderboard} total={globalLeaderboardTotal} loading={globalLeaderboardLoading} error={globalLeaderboardError} hasMore={globalLeaderboardOffset !== undefined} query={leaderboardQuery} updateQuery={updateLeaderboardQuery} loadMore={() => void loadMoreLeaderboard()} identityKey={points?.identityKey} /> : page === 'create' ? <CreatePage createMode={createMode} onSelectMode={updateCreateMode} busy={busy} connecting={connecting} walletReady={walletReady} walletActionLabel={walletActionLabel} error={error} assetForm={assetForm} onAssetFormChange={setAssetForm} assetValidation={assetValidation} assetFormBlocker={assetFormBlocker} createAsset={() => void createAsset()} creationStep={creationStep} issuedAsset={issuedAsset} poolForm={poolForm} onPoolFormChange={setPoolForm} updatePoolPair={updatePoolPair} assets={assets} poolValidation={poolValidation} creationBaseDetails={creationBaseDetails} creationQuoteDetails={creationQuoteDetails} creationBaseAmount={creationBaseAmount} creationQuoteAmount={creationQuoteAmount} baseBalance={poolReserveBalance(poolForm.baseAssetId)} quoteBalance={poolReserveBalance(poolForm.quoteAssetId)} balancesReady={Boolean(address) && !walletOnWrongNetwork && !readingBalances} onMaxReserve={setMaxPoolReserve} initialLiquiditySummary={initialLiquiditySummary} deployment={deployment} bootstrapSummary={bootstrapSummary} currentPoolEligibility={currentPoolEligibility} controlledCreationAssets={controlledCreationAssets} poolFormBlocker={poolFormBlocker} poolAssetIssuance={poolAssetIssuance} poolCreation={poolCreation} poolOpeningPending={poolOpeningPending} createPool={() => void createPool()} retryPoolOpening={() => void retryPoolOpening()} refundPoolCreation={() => void refundPoolCreation()} />
         : <ActivityPage address={address} connecting={connecting} connect={() => void connect()} onRefresh={() => runWithToast(() => Promise.all([refreshWalletActivity(), refreshPoints()]))} points={points} leaderboard={leaderboard} onViewLeaderboard={() => navigate('leaderboard')} activity={activity} hasMore={Boolean(activityCursor)} onLoadMore={() => runWithToast(loadMoreActivity)} tokenDetails={tokenDetails} pools={pools} />}
       </main>
