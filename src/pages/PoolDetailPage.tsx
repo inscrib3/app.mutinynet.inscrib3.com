@@ -30,7 +30,7 @@ export function PoolDetailPage({ pool, replacementPool, onOpenPool, onBack, onTr
       <button className="primary compact" onClick={() => onTrade(pool)}>{pool.swapEnabled ? 'Trade this pool' : 'Manage withdrawal'}</button>
     </div>
 
-    {pool.lifecycle === 'withdraw-only' && pool.available && <LegacyPoolNotice replacementPool={replacementPool} onOpenPool={onOpenPool} />}
+    {pool.lifecycle === 'withdraw-only' && pool.withdrawalEnabled && <LegacyPoolNotice replacementPool={replacementPool} onOpenPool={onOpenPool} />}
 
     <div className="metric-grid">
       <div><span>{quoteToken.ticker} per {base.ticker}</span><b>{quotePerBase}</b><small>Spot price from current reserves</small></div>
