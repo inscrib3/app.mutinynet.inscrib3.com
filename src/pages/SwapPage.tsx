@@ -3,6 +3,7 @@ import { comma, displayAmount, short } from '../format'
 import { numericText } from '../form-validation'
 import type { Launch } from '../launches'
 import { minimumSwapOutput, type LiquidityPreview } from '../math'
+import { isWithdrawOnly } from '../pool-pairs'
 import type { AssetInfo, AssetRisk, DeploymentInfo, LiquidityRequest, Pool, Quote, SwapRequest, TokenDetails } from '../types'
 
 export function SwapPage(props: {
@@ -160,7 +161,7 @@ export function SwapPage(props: {
       <aside>
         <div className="panel pool-panel" id="pools">
           <div className="panel-head"><span>AUTOMATIC ROUTE</span><div className="panel-actions"><button className="share-link" onClick={() => void onCopyLink()}>{linkCopied ? 'Copied' : 'Copy link'}</button><button className="change-pair" onClick={onOpenPairModal}>Change pair</button></div></div>
-           <div className="pair"><div className="marks"><TokenMark label={sellTicker} /><TokenMark label={buyTicker} warm /></div><div><div className="pair-title-row"><h3>{pool?.name ?? 'No pool configured'}</h3>{pool?.lifecycle === 'withdraw-only' && <span className="fire-badge">Legacy · withdraw only</span>}{pool?.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><i className={pool?.available ? 'online' : ''} /> {pool?.available ? 'Pool readable' : 'Unavailable'} · {pool?.feeBps ?? 0} bps{pool?.onFire ? ` · ${pool.activity24h} actions / 24h` : ''}</p></div></div>
+           <div className="pair"><div className="marks"><TokenMark label={sellTicker} /><TokenMark label={buyTicker} warm /></div><div><div className="pair-title-row"><h3>{pool?.name ?? 'No pool configured'}</h3>{pool && isWithdrawOnly(pool) && <span className="fire-badge">Legacy · withdraw only</span>}{pool?.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><i className={pool?.available ? 'online' : ''} /> {pool?.available ? 'Pool readable' : 'Unavailable'} · {pool?.feeBps ?? 0} bps{pool?.onFire ? ` · ${pool.activity24h} actions / 24h` : ''}</p></div></div>
           <div className="pool-stats"><div><span>Base reserve</span><b>{pool?.baseReserve ? comma(pool.baseReserve) : '—'}</b></div><div><span>Quote reserve</span><b>{pool?.quoteReserve ? comma(pool.quoteReserve) : '—'}</b></div><div><span>LP supply</span><b>{pool?.lpSupply ? comma(pool.lpSupply) : '—'}</b></div></div>
           <div className="pool-foot"><span>{pool?.protocolFeeBps ? 'Covenant fee vault active' : 'LP fees only'}</span>{pool ? <button className="pool-detail-link" onClick={() => onViewPool(pool)}>Pool details →</button> : <span>Up to {deployment?.maxSwapBatch ?? 3} swaps / sweep</span>}</div>
         </div>

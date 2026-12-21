@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { PoolPriceChart, TokenMark, TxLink } from '../components'
 import { parseActivitySearch } from '../form-validation'
 import { displayAmount, ratio, short } from '../format'
+import { isWithdrawOnly } from '../pool-pairs'
 import { ALL_POOL_ACTIVITY, POOL_ACTIVITY_SECTION, type PoolActivityFilter } from '../pool-activity'
 import type { ActivityEvent, Pool, TokenDetails } from '../types'
 
@@ -26,11 +27,11 @@ export function PoolDetailPage({ pool, replacementPool, onOpenPool, onBack, onTr
   return <section className="view-page pool-detail-page">
     <div className="pool-detail-hero">
       <button className="back-link" onClick={onBack}>← All pools</button>
-      <div className="pool-detail-title"><div className="marks"><TokenMark label={base.ticker} /><TokenMark label={quoteToken.ticker} warm /></div><div><span className="eyebrow"><i /> POOL DETAIL</span><div className="pool-title-row"><h1>{pool.name}</h1>{pool.lifecycle === 'withdraw-only' && <span className="fire-badge">Legacy · withdraw only</span>}{pool.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><span className={pool.available ? 'live-dot' : 'offline-dot'} /> {pool.available ? pool.lifecycle : 'Pool unavailable'} · {pool.contractGeneration} · {pool.feeBps} bps total fee</p></div></div>
-      <button className="primary compact" onClick={() => onTrade(pool)}>{pool.swapEnabled ? 'Trade this pool' : 'Manage withdrawal'}</button>
+      <div className="pool-detail-title"><div className="marks"><TokenMark label={base.ticker} /><TokenMark label={quoteToken.ticker} warm /></div><div><span className="eyebrow"><i /> POOL DETAIL</span><div className="pool-title-row"><h1>{pool.name}</h1>{isWithdrawOnly(pool) && <span className="fire-badge">Legacy · withdraw only</span>}{pool.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><span className={pool.available ? 'live-dot' : 'offline-dot'} /> {pool.available ? pool.lifecycle : 'Pool unavailable'} · {pool.contractGeneration} · {pool.feeBps} bps total fee</p></div></div>
+      {pool.available && <button className="primary compact" onClick={() => onTrade(pool)}>{pool.swapEnabled ? 'Trade this pool' : 'Manage withdrawal'}</button>}
     </div>
 
-    {pool.lifecycle === 'withdraw-only' && pool.withdrawalEnabled && <LegacyPoolNotice replacementPool={replacementPool} onOpenPool={onOpenPool} />}
+    {isWithdrawOnly(pool) && <LegacyPoolNotice replacementPool={replacementPool} onOpenPool={onOpenPool} />}
 
     <div className="metric-grid">
       <div><span>{quoteToken.ticker} per {base.ticker}</span><b>{quotePerBase}</b><small>Spot price from current reserves</small></div>
