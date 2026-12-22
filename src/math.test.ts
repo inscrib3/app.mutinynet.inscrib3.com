@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decimalRatio, depositFundingSats, DUST_SATS, exactOutputSellAmount, maxBigInt, minimumSwapOutput, poolBootstrapSats, previewLiquidity, swapFundingSats } from './math.ts'
+import { decimalRatio, depositFundingSats, DUST_SATS, exactOutputSellAmount, maxBigInt, maxDepositBase, minimumSwapOutput, poolBootstrapSats, previewLiquidity, swapFundingSats } from './math.ts'
 
 test('minimumSwapOutput applies slippage and rounds down, reaching zero for dust outputs', () => {
   assert.equal(minimumSwapOutput(10_000n, 50), 9_950n)
@@ -47,6 +47,24 @@ test('swapFundingSats includes dust plus the native side or the carrier fee', ()
 test('depositFundingSats includes dust plus the base reserve only when native', () => {
   assert.equal(depositFundingSats('btc', 1000n), DUST_SATS + 1000n)
   assert.equal(depositFundingSats('asset', 1000n), DUST_SATS)
+})
+
+test('maxDepositBase keeps the BTC carrier when the base is native BTC', () => {
+  const balances = { base: 0n, quote: 10_000_000n, btc: 1_330n }
+  assert.equal(maxDepositBase('btc', balances, '1000', '1000'), 1_000n)
+})
+
+test('maxDepositBase stops at the largest base whose required quote fits the quote balance', () => {
+  const balances = { base: 0n, quote: 248_227n, btc: 1_000_000n }
+  const max = maxDepositBase('btc', balances, '10997', '27297544')
+  assert.equal(max, 100n)
+  assert.ok(previewLiquidity('deposit', max, '10997', '27297544', '10000')!.quote <= balances.quote)
+  assert.ok(previewLiquidity('deposit', max + 1n, '10997', '27297544', '10000')!.quote > balances.quote)
+})
+
+test('maxDepositBase uses the base balance for asset pairs and needs a carrier', () => {
+  assert.equal(maxDepositBase('asset', { base: 50n, quote: 1_000n, btc: DUST_SATS }, '100', '100'), 50n)
+  assert.equal(maxDepositBase('asset', { base: 50n, quote: 1_000n, btc: DUST_SATS - 1n }, '100', '100'), 0n)
 })
 
 test('maxBigInt picks the larger value', () => {

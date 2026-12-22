@@ -56,6 +56,21 @@ export function depositFundingSats(baseAssetId: string, baseAmount: bigint): big
   return DUST_SATS + (baseAssetId === 'btc' ? baseAmount : 0n)
 }
 
+export type DepositBalances = { base: bigint; quote: bigint; btc: bigint }
+
+// The largest base amount a deposit can fund: limited by the base balance, by the
+// quote the pool ratio then requires, and by the BTC carrier.
+export function maxDepositBase(baseAssetId: string, balances: DepositBalances, baseReserve: string, quoteReserve: string): bigint {
+  const base = BigInt(baseReserve)
+  const quote = BigInt(quoteReserve)
+  if (base === 0n || quote === 0n || balances.btc < DUST_SATS) return 0n
+  const baseLimit = baseAssetId === 'btc' ? balances.btc - DUST_SATS : balances.base
+  // previewLiquidity rounds the required quote down, so this is the largest
+  // base amount whose required quote still fits the quote balance.
+  const quoteLimit = ((balances.quote + 1n) * base - 1n) / quote
+  return baseLimit < quoteLimit ? baseLimit : quoteLimit
+}
+
 // Mirrors the API's bootstrapSats: the BTC a pool-creation payment sends.
 // BTC pools: the reserve plus pool, LP and fee-vault carriers. Asset pairs: two
 // carriers plus the fee-vault reserve. Both add the creation fee.

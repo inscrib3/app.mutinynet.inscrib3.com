@@ -55,6 +55,7 @@ export function SwapPage(props: {
   onToggleSettings: () => void
   onSlippageChange: (value: number) => void
   onMax: () => void
+  onMaxLiquidity: () => void
   onAmountChange: (value: string) => void
   onReceiveChange: (value: string) => void
   onOpenPairModal: () => void
@@ -72,7 +73,7 @@ export function SwapPage(props: {
   onSwitchPool: (pool: Pool) => void
   onViewLaunch: (id: string) => void
 }) {
-  const { mode, pool, baseTicker, quoteTicker, baseDecimals, quoteDecimals, buyDecimals, lpDecimals, baseAsset, lpAsset, btcBalance, sellTicker, buyTicker, sellAssetId, buyAssetId, tokenDetails, amount, receiveAmount, quoteMode, maxSpend, quote, balance, slippage, showSettings, swapLocked, liquidityLocked, busy, connecting, walletReady, walletActionLabel, swapBlocker, liquidityBlocker, error, request, liquidityRequest, liquidityAmount, liquidityPreview, controlledPoolAssets, linkCopied, onFirePool, onFireBase, onFireQuote, onFireLaunch, deployment, onSwapModeChange, onToggleSettings, onSlippageChange, onMax, onAmountChange, onReceiveChange, onOpenPairModal, onReverse, onSwap, onSubmitLiquidity, onLiquidityChange, onDismissRequest, onDismissLiquidity, onRetrySwap, onRetryLiquidity, onCopyLink, onViewPool, onViewPoolActivity, onSwitchPool, onViewLaunch } = props
+  const { mode, pool, baseTicker, quoteTicker, baseDecimals, quoteDecimals, buyDecimals, lpDecimals, baseAsset, lpAsset, btcBalance, sellTicker, buyTicker, sellAssetId, buyAssetId, tokenDetails, amount, receiveAmount, quoteMode, maxSpend, quote, balance, slippage, showSettings, swapLocked, liquidityLocked, busy, connecting, walletReady, walletActionLabel, swapBlocker, liquidityBlocker, error, request, liquidityRequest, liquidityAmount, liquidityPreview, controlledPoolAssets, linkCopied, onFirePool, onFireBase, onFireQuote, onFireLaunch, deployment, onSwapModeChange, onToggleSettings, onSlippageChange, onMax, onMaxLiquidity, onAmountChange, onReceiveChange, onOpenPairModal, onReverse, onSwap, onSubmitLiquidity, onLiquidityChange, onDismissRequest, onDismissLiquidity, onRetrySwap, onRetryLiquidity, onCopyLink, onViewPool, onViewPoolActivity, onSwitchPool, onViewLaunch } = props
   const viewPoolActivity = pool ? () => onViewPoolActivity(pool) : undefined
 
   return <>
@@ -143,11 +144,11 @@ export function SwapPage(props: {
               <input value={liquidityAmount} onChange={(event) => onLiquidityChange(numericText(event.target.value, true))} placeholder="0" inputMode="decimal" aria-label="Liquidity amount" disabled={liquidityLocked} />
               <div className="token-select static"><TokenMark label={mode === 'deposit' ? baseTicker : 'LP'} /><span>{mode === 'deposit' ? baseTicker : 'LP'}</span></div>
             </div>
-            <div className="asset-foot"><span>{mode === 'deposit' ? `Balance: ${pool?.baseAssetId === 'btc' ? displayAmount(BigInt(btcBalance), 8, 8) : baseAsset ? displayAmount(BigInt(baseAsset.amount), baseDecimals) : '0'}` : `Balance: ${lpAsset ? displayAmount(BigInt(lpAsset.amount), lpDecimals) : '0'}`}</span><span>{mode === 'deposit' ? 'Pool ratio is fixed at funding' : 'Pro-rata redemption'}</span></div>
+            <div className="asset-foot"><button className="balance" onClick={onMaxLiquidity} disabled={liquidityLocked}>Balance: {mode === 'deposit' ? (pool?.baseAssetId === 'btc' ? displayAmount(BigInt(btcBalance), 8, 8) : baseAsset ? displayAmount(BigInt(baseAsset.amount), baseDecimals, 8) : '0') : lpAsset ? displayAmount(BigInt(lpAsset.amount), lpDecimals, 8) : '0'} <b>MAX</b></button><span>{mode === 'deposit' ? 'Pool ratio is fixed at funding' : 'Pro-rata redemption'}</span></div>
           </div>
           <div className="liquidity-preview">
             <div><span>{mode === 'deposit' ? 'Required quote' : 'Base received'}</span><b>{liquidityPreview ? displayAmount(mode === 'deposit' ? liquidityPreview.quote : liquidityPreview.base, mode === 'deposit' ? quoteDecimals : baseDecimals) : '—'} {mode === 'deposit' ? quoteTicker : baseTicker}</b></div>
-            <div><span>{mode === 'deposit' ? 'LP received' : 'Quote received'}</span><b>{liquidityPreview ? displayAmount(mode === 'deposit' ? liquidityPreview.lp : liquidityPreview.quote, mode === 'deposit' ? lpDecimals : quoteDecimals) : '—'} {mode === 'deposit' ? 'LP' : quoteTicker}</b></div>
+            <div><span>{mode === 'deposit' ? 'LP received' : 'Quote received'}</span><b>{liquidityPreview ? displayAmount(mode === 'deposit' ? liquidityPreview.lp : liquidityPreview.quote, mode === 'deposit' ? lpDecimals : quoteDecimals, 8) : '—'} {mode === 'deposit' ? 'LP' : quoteTicker}</b></div>
           </div>
           <button className="primary" onClick={() => void onSubmitLiquidity()} disabled={busy || connecting || (walletReady && liquidityBlocker !== null)}>{busy && <Spinner />}{walletActionLabel ?? liquidityBlocker ?? (mode === 'deposit' ? 'Fund liquidity deposit' : 'Fund LP withdrawal')}</button>
         </>}
