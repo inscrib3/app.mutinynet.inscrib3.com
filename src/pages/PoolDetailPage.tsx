@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { PoolPriceChart, TokenMark, TxLink } from '../components'
 import { parseActivitySearch } from '../form-validation'
 import { displayAmount, ratio, short } from '../format'
+import { isWithdrawOnly } from '../pool-pairs'
 import { ALL_POOL_ACTIVITY, POOL_ACTIVITY_SECTION, type PoolActivityFilter } from '../pool-activity'
 import type { ActivityEvent, Pool, TokenDetails } from '../types'
 
-export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, activityFilter, onActivityFilterChange, hasMore, onRefresh, onLoadMore }: {
-  pool: Pool | undefined; onBack: () => void; onTrade: (pool: Pool) => void; tokenDetails: (assetId: string) => TokenDetails; activity: ActivityEvent[]
+export function PoolDetailPage({ pool, replacementPool, onOpenPool, onBack, onTrade, tokenDetails, activity, activityFilter, onActivityFilterChange, hasMore, onRefresh, onLoadMore }: {
+  pool: Pool | undefined; replacementPool: Pool | undefined; onOpenPool: (pool: Pool) => void; onBack: () => void; onTrade: (pool: Pool) => void; tokenDetails: (assetId: string) => TokenDetails; activity: ActivityEvent[]
   activityFilter: PoolActivityFilter; onActivityFilterChange: (filter: PoolActivityFilter) => void; hasMore: boolean; onRefresh: () => void; onLoadMore: () => void
 }) {
   const poolLoaded = Boolean(pool)
@@ -26,9 +27,11 @@ export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, 
   return <section className="view-page pool-detail-page">
     <div className="pool-detail-hero">
       <button className="back-link" onClick={onBack}>← All pools</button>
-      <div className="pool-detail-title"><div className="marks"><TokenMark label={base.ticker} /><TokenMark label={quoteToken.ticker} warm /></div><div><span className="eyebrow"><i /> POOL DETAIL</span><div className="pool-title-row"><h1>{pool.name}</h1>{pool.lifecycle === 'withdraw-only' && <span className="fire-badge">Legacy · withdraw only</span>}{pool.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><span className={pool.available ? 'live-dot' : 'offline-dot'} /> {pool.available ? pool.lifecycle : 'Pool unavailable'} · {pool.contractGeneration} · {pool.feeBps} bps total fee</p></div></div>
-      <button className="primary compact" onClick={() => onTrade(pool)}>{pool.swapEnabled ? 'Trade this pool' : 'Manage withdrawal'}</button>
+      <div className="pool-detail-title"><div className="marks"><TokenMark label={base.ticker} /><TokenMark label={quoteToken.ticker} warm /></div><div><span className="eyebrow"><i /> POOL DETAIL</span><div className="pool-title-row"><h1>{pool.name}</h1>{isWithdrawOnly(pool) && <span className="fire-badge">Legacy · withdraw only</span>}{pool.onFire && <span className="fire-badge" title={`${pool.activity24h ?? 0} settled operations in the last 24 hours`}>🔥 On fire</span>}</div><p><span className={pool.available ? 'live-dot' : 'offline-dot'} /> {pool.available ? pool.lifecycle : 'Pool unavailable'} · {pool.contractGeneration} · {pool.feeBps} bps total fee</p></div></div>
+      {pool.available && <button className="primary compact" onClick={() => onTrade(pool)}>{pool.swapEnabled ? 'Trade this pool' : 'Manage withdrawal'}</button>}
     </div>
+
+    {isWithdrawOnly(pool) && <LegacyPoolNotice replacementPool={replacementPool} onOpenPool={onOpenPool} />}
 
     <div className="metric-grid">
       <div><span>{quoteToken.ticker} per {base.ticker}</span><b>{quotePerBase}</b><small>Spot price from current reserves</small></div>
@@ -59,6 +62,14 @@ export function PoolDetailPage({ pool, onBack, onTrade, tokenDetails, activity, 
     </div>
     {hasMore && <button className="secondary load-more" onClick={onLoadMore}>Load more activity</button>}
   </section>
+}
+
+function LegacyPoolNotice({ replacementPool, onOpenPool }: { replacementPool: Pool | undefined; onOpenPool: (pool: Pool) => void }) {
+  if (!replacementPool) return <div className="legacy-pool-notice" role="note"><p>Swaps and deposits are off on this legacy pool. You can still withdraw your liquidity here.</p></div>
+  return <div className="legacy-pool-notice" role="note">
+    <p>Swaps and deposits moved to the new pool. Withdraw your liquidity here, then add it to the new pool to keep earning fees.</p>
+    <button className="secondary" onClick={() => onOpenPool(replacementPool)}>Open new pool →</button>
+  </div>
 }
 
 function PoolActivityFilterBar({ filter, onChange }: { filter: PoolActivityFilter; onChange: (filter: PoolActivityFilter) => void }) {
